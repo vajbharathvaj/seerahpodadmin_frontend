@@ -1,17 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router';
 import {
   LayoutDashboard,
   Music,
   ListMusic,
-  Folder,
+  MessageCircle,
   Users,
   Lock,
   Sparkles,
   BarChart3,
   Settings,
-  Search,
-  Bell,
   ChevronLeft,
   ChevronRight,
   LogOut,
@@ -23,6 +21,8 @@ import { useTheme } from '../contexts/ThemeContext';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import SeerahLogo from '../../assets/seerah-logo.svg';
 import SeerahPodText from '../../assets/serrahpodtext.svg';
+import { getAdminAccessToken } from '../lib/adminAuth';
+import { adminLogout } from '../lib/adminAuthApi';
 
 interface NavItem {
   path: string;
@@ -35,6 +35,7 @@ const navItems: NavItem[] = [
   { path: '/audio', label: 'Audio Content', icon: <Music className="w-5 h-5" /> },
   { path: '/playlists', label: 'Playlists', icon: <ListMusic className="w-5 h-5" /> },
   { path: '/users', label: 'Users & Roles', icon: <Users className="w-5 h-5" /> },
+  { path: '/support', label: 'Support Inbox', icon: <MessageCircle className="w-5 h-5" /> },
   { path: '/paywall', label: 'Paywall & Premium', icon: <Lock className="w-5 h-5" /> },
   { path: '/recommendations', label: 'Recommendations', icon: <Sparkles className="w-5 h-5" /> },
   { path: '/settings', label: 'Settings', icon: <Settings className="w-5 h-5" /> },
@@ -45,9 +46,16 @@ export function Layout() {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
 
-  const handleLogout = () => {
+  useEffect(() => {
+    const accessToken = getAdminAccessToken();
+    if (!accessToken) {
+      navigate('/login');
+    }
+  }, [navigate]);
+
+  const handleLogout = async () => {
+    await adminLogout();
     navigate('/login');
   };
 
@@ -82,7 +90,9 @@ export function Layout() {
         {/* Navigation */}
         <nav className="mt-6 px-3">
           {navItems.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = item.path === '/'
+              ? location.pathname === '/'
+              : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
             return (
               <button
                 key={item.path}
@@ -124,25 +134,7 @@ export function Layout() {
             : 'bg-white/80 border-gray-200'
         }`}>
           <div className="h-full flex items-center justify-between px-8">
-            {/* Search Bar */}
-            <div className="flex-1 max-w-md">
-              <div className="relative">
-                <Search className={`absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 ${
-                  theme === 'dark' ? 'text-gray-500' : 'text-gray-400'
-                }`} />
-                <input
-                  type="text"
-                  placeholder="Search..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2 rounded-full border transition-all outline-none ${
-                    theme === 'dark'
-                      ? 'bg-[#1a1a1a] border-gray-800 text-white placeholder-gray-600 focus:border-[#1DB954]'
-                      : 'bg-gray-100 border-gray-300 text-gray-900 placeholder-gray-500 focus:border-[#1DB954]'
-                  }`}
-                />
-              </div>
-            </div>
+            <div />
 
             {/* Right Side Actions */}
             <div className="flex items-center gap-4">
@@ -156,16 +148,6 @@ export function Layout() {
                 }`}
               >
                 {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-              </button>
-
-              {/* Notifications */}
-              <button className={`p-2 rounded-full relative transition-all ${
-                theme === 'dark'
-                  ? 'hover:bg-gray-800 text-gray-400 hover:text-white'
-                  : 'hover:bg-gray-200 text-gray-600 hover:text-gray-900'
-              }`}>
-                <Bell className="w-5 h-5" />
-                <span className="absolute top-1 right-1 w-2 h-2 bg-[#1DB954] rounded-full" />
               </button>
 
               {/* User Dropdown */}
@@ -191,18 +173,6 @@ export function Layout() {
                     }`}
                     sideOffset={5}
                   >
-                    <DropdownMenu.Item
-                      className={`px-3 py-2 rounded-lg cursor-pointer outline-none ${
-                        theme === 'dark'
-                          ? 'text-gray-300 hover:bg-gray-800'
-                          : 'text-gray-700 hover:bg-gray-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <User className="w-4 h-4" />
-                        Profile
-                      </div>
-                    </DropdownMenu.Item>
                     <DropdownMenu.Item
                       className={`px-3 py-2 rounded-lg cursor-pointer outline-none ${
                         theme === 'dark'

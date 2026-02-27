@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Mail, Lock, Chrome, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTheme } from '../contexts/ThemeContext';
+import { adminGoogleLogin, adminLogin } from '../lib/adminAuthApi';
 
 export function Login() {
   const navigate = useNavigate();
@@ -10,14 +11,78 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+    if (!clientId || !googleButtonRef.current) {
+      return;
+    }
+
+    const scriptId = 'google-identity-services';
+    const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
+
+    const render = () => {
+      const googleObj = (window as any).google;
+      if (!googleObj?.accounts?.id || !googleButtonRef.current) return;
+      // React dev mode can run effects twice; clear any previous button to avoid duplicates.
+      googleButtonRef.current.innerHTML = '';
+      googleObj.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response: any) => {
+          try {
+            setError(null);
+            setIsSubmitting(true);
+            await adminGoogleLogin(response.credential);
+            navigate('/');
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Google login failed.');
+          } finally {
+            setIsSubmitting(false);
+          }
+        },
+      });
+      googleObj.accounts.id.renderButton(googleButtonRef.current, {
+        theme: theme === 'dark' ? 'filled_black' : 'outline',
+        size: 'large',
+        width: 320,
+        text: 'continue_with',
+        shape: 'pill',
+      });
+    };
+
+    if (existing) {
+      if ((window as any).google?.accounts?.id) {
+        render();
+      } else {
+        existing.addEventListener('load', render, { once: true });
+      }
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = render;
+    document.head.appendChild(script);
+  }, [navigate, theme]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigate('/');
-  };
-
-  const handleGoogleLogin = () => {
-    navigate('/');
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await adminLogin(email, password);
+      navigate('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -92,35 +157,24 @@ export function Login() {
               : 'bg-white/90 border border-gray-200'
           }`}
         >
-          {/* Google Login */}
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={handleGoogleLogin}
-            className={`w-full flex items-center justify-center gap-3 px-6 py-3.5 rounded-xl font-medium transition-all mb-6 ${
-              theme === 'dark'
-                ? 'bg-white text-gray-900 hover:bg-gray-100'
-                : 'bg-gray-900 text-white hover:bg-gray-800'
+          <p
+            className={`text-sm mb-6 ${
+              theme === 'dark' ? 'text-gray-500' : 'text-gray-600'
             }`}
           >
-            <Chrome className="w-5 h-5" />
-            Continue with Google
-          </motion.button>
+            Sign in with your admin email.
+          </p>
 
-          {/* Divider */}
-          <div className="relative my-6">
-            <div className={`absolute inset-0 flex items-center ${
-              theme === 'dark' ? 'opacity-20' : 'opacity-30'
-            }`}>
-              <div className="w-full border-t border-current" />
+          {/* Google Sign-in */}
+          <div className="mb-6">
+            <div className="flex justify-center">
+              <div ref={googleButtonRef} />
             </div>
-            <div className="relative flex justify-center text-sm">
-              <span className={`px-4 ${
-                theme === 'dark' ? 'bg-[#1a1a1a] text-gray-500' : 'bg-white text-gray-600'
-              }`}>
-                Or continue with email
-              </span>
-            </div>
+            {!import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+              <p className="text-xs text-gray-500 mt-2">
+                Google login is not configured (missing VITE_GOOGLE_CLIENT_ID).
+              </p>
+            )}
           </div>
 
           {/* Email/Password Form */}
@@ -191,17 +245,22 @@ export function Login() {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               type="submit"
+              disabled={isSubmitting}
               className="w-full bg-[#1DB954] hover:bg-[#1ed760] text-white font-semibold py-3.5 rounded-xl shadow-lg shadow-[#1DB954]/30 transition-all mt-6"
             >
-              Sign In to Dashboard
+              {isSubmitting ? 'Signing in...' : 'Sign In to Dashboard'}
             </motion.button>
           </form>
+
+          {error && (
+            <p className="text-sm text-red-500 mt-4">{error}</p>
+          )}
 
           {/* Secure Access Caption */}
           <p className={`text-center text-sm mt-6 ${
             theme === 'dark' ? 'text-gray-500' : 'text-gray-600'
           }`}>
-            🔒 Secure Admin Access
+            Secure Admin Access
           </p>
         </motion.div>
       </motion.div>

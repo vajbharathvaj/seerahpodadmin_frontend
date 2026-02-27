@@ -1,444 +1,685 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Users as UsersIcon,
-  UserCheck,
+  CheckCircle2,
   Crown,
-  BadgePercent,
+  RefreshCcw,
+  Search,
+  Shield,
+  ShieldAlert,
   TrendingUp,
-  TrendingDown,
-  Activity,
-  Clock,
-  Repeat,
-  Heart,
-  Sparkles,
-  Flame,
-  Moon,
-  PlayCircle,
-  Globe,
-  Smartphone,
-  Monitor
+  Users as UsersIcon,
+  XCircle,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer
-} from 'recharts';
+  activateAdminUser,
+  AdminUserItem,
+  deactivateAdminUser,
+  listAdminUsers,
+  updateAdminUserRole,
+  UserRole,
+  UserStatus,
+} from '../lib/usersApi';
+import { getConversionsAnalytics, getRevenueAnalytics, getUsersAnalytics } from '../lib/userInsightsApi';
 
-const kpiCards = [
-  {
-    label: 'Total Users',
-    value: '128,492',
-    delta: '+6.2%',
-    icon: UsersIcon,
-    color: '#3B82F6'
-  },
-  {
-    label: 'Active Users (30d)',
-    value: '82,419',
-    delta: '+3.4%',
-    icon: UserCheck,
-    color: '#1DB954'
-  },
-  {
-    label: 'Premium Users',
-    value: '18,906',
-    delta: '+9.1%',
-    icon: Crown,
-    color: '#F59E0B'
-  },
-  {
-    label: 'Conversion Rate',
-    value: '14.7%',
-    delta: '+1.8%',
-    icon: BadgePercent,
-    color: '#8B5CF6'
-  }
-];
+function formatDateTime(value: string | null): string {
+  if (!value) return 'â€”';
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return value;
+  return dt.toLocaleString();
+}
 
-const conversionSeries = {
-  Daily: [
-    { label: 'Mon', conversions: 142 },
-    { label: 'Tue', conversions: 168 },
-    { label: 'Wed', conversions: 151 },
-    { label: 'Thu', conversions: 196 },
-    { label: 'Fri', conversions: 211 },
-    { label: 'Sat', conversions: 184 },
-    { label: 'Sun', conversions: 172 }
-  ],
-  Weekly: [
-    { label: 'W1', conversions: 920 },
-    { label: 'W2', conversions: 1040 },
-    { label: 'W3', conversions: 980 },
-    { label: 'W4', conversions: 1190 },
-    { label: 'W5', conversions: 1285 },
-    { label: 'W6', conversions: 1340 }
-  ],
-  Monthly: [
-    { label: 'May', conversions: 3450 },
-    { label: 'Jun', conversions: 3890 },
-    { label: 'Jul', conversions: 4120 },
-    { label: 'Aug', conversions: 4580 },
-    { label: 'Sep', conversions: 4860 },
-    { label: 'Oct', conversions: 5120 }
-  ]
-};
+function RoleBadge({ role }: { role: UserRole }) {
+  const label = role === 'admin' ? 'Admin' : role === 'manager' ? 'Manager' : 'User';
+  const className =
+    role === 'admin'
+      ? 'bg-red-500/15 text-red-400 border-red-500/20'
+      : role === 'manager'
+      ? 'bg-amber-500/15 text-amber-400 border-amber-500/20'
+      : 'bg-blue-500/15 text-blue-400 border-blue-500/20';
+  return <span className={`px-2 py-1 text-xs rounded-lg border ${className}`}>{label}</span>;
+}
 
-const funnelStages = [
-  { label: 'Free Users', value: '128,492', percent: 100 },
-  { label: 'Trial Users', value: '24,870', percent: 19 },
-  { label: 'Premium Users', value: '18,906', percent: 14.7 }
-];
-
-const engagementMetrics = [
-  { label: 'Avg Session Time', value: '18m 42s', status: 'Healthy', icon: Clock, color: '#1DB954' },
-  { label: 'Completion Rate', value: '72%', status: 'Rising', icon: Activity, color: '#3B82F6' },
-  { label: 'Repeat Listeners', value: '44%', status: 'Monitor', icon: Repeat, color: '#F59E0B' },
-  { label: 'Save Rate', value: '21%', status: 'Rising', icon: Heart, color: '#EC4899' }
-];
-
-const activityBreakdown = [
-  { label: 'New Users (7 days)', value: '6,420', change: '+5.8%' },
-  { label: 'New Users (30 days)', value: '21,908', change: '+7.1%' },
-  { label: 'Top Converting Content', value: '"Seerah Season 3"', change: '+12.4%' },
-  { label: 'Churn Risk Signals', value: '8.2% of actives', change: '-0.6%' }
-];
-
-const platformSplit = [
-  { label: 'Mobile', value: '62%', icon: Smartphone },
-  { label: 'Desktop', value: '25%', icon: Monitor },
-  { label: 'Web', value: '13%', icon: Globe }
-];
-
-const premiumInsights = [
-  {
-    title: 'Premium users complete 2.3x more content',
-    detail: 'Completion intensity peaks after the second week of premium access.',
-    icon: Sparkles
-  },
-  {
-    title: 'New releases drive highest conversion',
-    detail: 'Launch weeks show a 28% lift in trial-to-premium upgrades.',
-    icon: Flame
-  },
-  {
-    title: 'Evening listening sessions convert best',
-    detail: '7–10 PM local time delivers the strongest upgrade velocity.',
-    icon: Moon
-  }
-];
+function StatusBadge({ status }: { status: UserStatus }) {
+  const label = status === 'active' ? 'Active' : status === 'blocked' ? 'Blocked' : 'Deleted';
+  const className =
+    status === 'active'
+      ? 'bg-[#1DB954]/15 text-[#1DB954] border-[#1DB954]/20'
+      : status === 'blocked'
+      ? 'bg-amber-500/15 text-amber-400 border-amber-500/20'
+      : 'bg-gray-500/15 text-gray-400 border-gray-500/20';
+  return <span className={`px-2 py-1 text-xs rounded-lg border ${className}`}>{label}</span>;
+}
 
 export function Users() {
   const { theme } = useTheme();
-  const [period, setPeriod] = useState<'Daily' | 'Weekly' | 'Monthly'>('Weekly');
+  const [activeTab, setActiveTab] = useState<'users' | 'insights'>('users');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [rows, setRows] = useState<AdminUserItem[]>([]);
+  const [insightsLoading, setInsightsLoading] = useState(true);
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+  const [insights, setInsights] = useState<{
+    totalUsers: number;
+    activeUsers30d: number;
+    premiumUsers: number;
+    conversionRatePct: number;
+    avgCompletionPct: number;
+    dailyActiveUsers: Array<{ date: string; active_users: number }>;
+    funnel: { free: number; trial: number; premium: number };
+    rates: { freeToTrialPct: number; trialToPremiumPct: number };
+    revenue: { subscriptionPrice: number; totalEstimatedRevenue: number; monthly: Array<{ month: string; estimated_revenue: number }> };
+  } | null>(null);
 
-  const chartData = useMemo(() => conversionSeries[period], [period]);
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState<UserRole | 'all'>('all');
+  const [status, setStatus] = useState<UserStatus | 'all'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(25);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+
+  const headerTone = theme === 'dark' ? 'text-gray-400' : 'text-gray-600';
+
+  const load = async (override?: { page?: number }) => {
+    const targetPage = override?.page ?? page;
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await listAdminUsers({ q, role, status, page: targetPage, page_size: pageSize });
+      setRows(resp.results);
+      setTotalPages(resp.total_pages ?? 1);
+      setTotalCount(resp.total_count ?? resp.results.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load users');
+      setRows([]);
+      setTotalPages(1);
+      setTotalCount(0);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadInsights() {
+      setInsightsLoading(true);
+      setInsightsError(null);
+      try {
+        const [usersResp, convResp, revResp] = await Promise.all([
+          getUsersAnalytics(30),
+          getConversionsAnalytics(),
+          getRevenueAnalytics(),
+        ]);
+
+        const totalUsers = convResp.funnel.free_users + convResp.funnel.trial_users + convResp.funnel.premium_users;
+        const premiumUsers = convResp.funnel.premium_users;
+        const conversionRatePct = totalUsers === 0 ? 0 : Number(((premiumUsers / totalUsers) * 100).toFixed(1));
+
+        const payload = {
+          totalUsers,
+          activeUsers30d: usersResp.summary.active_users,
+          premiumUsers,
+          conversionRatePct,
+          avgCompletionPct: usersResp.summary.avg_completion_pct,
+          dailyActiveUsers: usersResp.daily_active_users.map((row) => ({
+            date: row.date,
+            active_users: row.active_users,
+          })),
+          funnel: {
+            free: convResp.funnel.free_users,
+            trial: convResp.funnel.trial_users,
+            premium: convResp.funnel.premium_users,
+          },
+          rates: {
+            freeToTrialPct: convResp.rates.free_to_trial_pct,
+            trialToPremiumPct: convResp.rates.trial_to_premium_pct,
+          },
+          revenue: {
+            subscriptionPrice: revResp.subscription_price,
+            totalEstimatedRevenue: revResp.total_estimated_revenue,
+            monthly: revResp.monthly.map((row) => ({
+              month: row.month,
+              estimated_revenue: row.estimated_revenue,
+            })),
+          },
+        };
+
+        if (!cancelled) setInsights(payload);
+      } catch (err) {
+        if (!cancelled) setInsightsError(err instanceof Error ? err.message : 'Failed to load insights');
+      } finally {
+        if (!cancelled) setInsightsLoading(false);
+      }
+    }
+    loadInsights();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const canPrev = page > 1;
+  const canNext = page < totalPages;
+
+  const summary = useMemo(() => {
+    const active = rows.filter((r) => r.status === 'active').length;
+    const blocked = rows.filter((r) => r.status === 'blocked').length;
+    const admins = rows.filter((r) => r.role === 'admin').length;
+    return { active, blocked, admins };
+  }, [rows]);
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div>
-        <h1 className="text-3xl font-bold mb-2">User Insights</h1>
-        <p className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>
-          Track growth, engagement, and premium conversion performance.
-        </p>
-      </div>
-
-      {/* KPI Bento Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {kpiCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className={`p-6 rounded-2xl border transition-all hover:scale-105 relative overflow-hidden ${
-                theme === 'dark'
-                  ? 'bg-[#1a1a1a] border-gray-800 hover:border-gray-700'
-                  : 'bg-white border-gray-200 hover:border-gray-300 shadow-sm'
-              }`}
-            >
-              <div
-                className="absolute -top-12 -right-12 w-32 h-32 rounded-full blur-2xl opacity-30"
-                style={{ backgroundColor: card.color }}
-              />
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-xl" style={{ backgroundColor: `${card.color}20` }}>
-                  <Icon className="w-6 h-6" style={{ color: card.color }} />
-                </div>
-                <div className="flex items-center gap-1 text-[#1DB954] text-sm">
-                  <TrendingUp className="w-4 h-4" />
-                  <span>{card.delta}</span>
-                </div>
-              </div>
-              <h3 className={`text-3xl font-bold mb-1 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-                {card.value}
-              </h3>
-              <p className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>{card.label}</p>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Main Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div
-          className={`lg:col-span-2 p-6 rounded-2xl border ${
-            theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-          }`}
-        >
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-xl font-semibold">Premium Conversions</h2>
-              <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-                Conversion volume across selected period
-              </p>
-            </div>
-            <div className={`flex items-center gap-2 p-1 rounded-xl ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100'}`}>
-              {(['Daily', 'Weekly', 'Monthly'] as const).map((option) => (
-                <button
-                  key={option}
-                  onClick={() => setPeriod(option)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    period === option
-                      ? 'bg-[#1DB954] text-white'
-                      : theme === 'dark'
-                      ? 'text-gray-300 hover:text-white'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold mb-2">Users & Roles</h1>
+            <p className={headerTone}>Manage accounts, access, and role assignments.</p>
           </div>
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={chartData}>
-              <defs>
-                <linearGradient id="conversionFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1DB954" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#1DB954" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#333' : '#e5e7eb'} />
-              <XAxis
-                dataKey="label"
-                stroke={theme === 'dark' ? '#666' : '#999'}
-                style={{ fontSize: '12px' }}
-              />
-              <YAxis stroke={theme === 'dark' ? '#666' : '#999'} style={{ fontSize: '12px' }} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: theme === 'dark' ? '#1a1a1a' : '#fff',
-                  border: `1px solid ${theme === 'dark' ? '#333' : '#e5e7eb'}`,
-                  borderRadius: '8px',
-                  color: theme === 'dark' ? '#fff' : '#000'
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="conversions"
-                stroke="#1DB954"
-                strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#conversionFill)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === 'users') {
+                setPage(1);
+                load();
+              } else {
+                // Insights loads once on mount; reloading is safe and useful for admins.
+                window.location.reload();
+              }
+            }}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border transition-all ${
+              theme === 'dark'
+                ? 'bg-[#1a1a1a] border-gray-800 hover:border-gray-700 text-gray-200'
+                : 'bg-white border-gray-200 hover:border-gray-300 text-gray-900 shadow-sm'
+            }`}
+          >
+            <RefreshCcw className="w-4 h-4" />
+            Refresh
+          </button>
         </div>
 
-        <div
-          className={`p-6 rounded-2xl border ${
-            theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-xl font-semibold">Conversion Funnel</h2>
-              <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-                Drop-offs across the journey
-              </p>
-            </div>
-            <PlayCircle className="w-5 h-5 text-[#1DB954]" />
-          </div>
-          <div className="space-y-4">
-            {funnelStages.map((stage, index) => (
-              <div key={stage.label}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">{stage.label}</span>
-                  <span className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-                    {stage.value} · {stage.percent}%
-                  </span>
-                </div>
-                <div className={`h-3 rounded-full ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100'} overflow-hidden`}>
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${stage.percent}%`,
-                      background: `linear-gradient(90deg, #1DB954, ${index === 0 ? '#1DB954' : '#3B82F6'})`
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className={`mt-6 p-4 rounded-xl ${theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'}`}>
-            <div className="flex items-center justify-between text-sm">
-              <span className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>Trial to Premium</span>
-              <span className="text-[#1DB954] font-medium">76.0%</span>
-            </div>
-            <div className="flex items-center justify-between text-sm mt-2">
-              <span className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>Free to Trial</span>
-              <span className={theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}>19.3%</span>
+        {/* Tabs (Requested UX Structure) */}
+        <div className={`mt-4 rounded-2xl border ${
+          theme === 'dark' ? 'border-gray-800 bg-[#121212]' : 'border-gray-200 bg-white'
+        }`}>
+          <div className={`px-4 py-3 border-b ${theme === 'dark' ? 'border-gray-800' : 'border-gray-200'}`}>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                  activeTab === 'users'
+                    ? 'bg-[#1DB954] text-white'
+                    : theme === 'dark'
+                    ? 'text-gray-300 hover:bg-white/5'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Users
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('insights')}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                  activeTab === 'insights'
+                    ? 'bg-[#1DB954] text-white'
+                    : theme === 'dark'
+                    ? 'text-gray-300 hover:bg-white/5'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Insights
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Engagement Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {engagementMetrics.map((metric) => {
-          const Icon = metric.icon;
-          const statusColor =
-            metric.status === 'Healthy'
-              ? 'text-[#1DB954]'
-              : metric.status === 'Rising'
-              ? 'text-blue-400'
-              : 'text-amber-400';
-          return (
-            <div
-              key={metric.label}
-              className={`p-5 rounded-2xl border ${
-                theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-              }`}
-            >
+      {activeTab === 'users' && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className={`p-6 rounded-2xl border ${
+              theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+            }`}>
               <div className="flex items-center justify-between mb-4">
-                <div className="p-2 rounded-lg" style={{ backgroundColor: `${metric.color}20` }}>
-                  <Icon className="w-5 h-5" style={{ color: metric.color }} />
+                <div className="p-3 rounded-xl bg-blue-500/15">
+                  <UsersIcon className="w-6 h-6 text-blue-400" />
                 </div>
-                <span className={`text-xs font-semibold ${statusColor}`}>{metric.status}</span>
+                <span className={`text-sm ${headerTone}`}>This page</span>
               </div>
-              <p className="text-2xl font-bold mb-1">{metric.value}</p>
-              <p className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>{metric.label}</p>
+              <p className="text-3xl font-bold">{rows.length.toLocaleString()}</p>
+              <p className={headerTone}>Loaded Users</p>
             </div>
-          );
-        })}
-      </div>
-
-      {/* User Activity Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div
-          className={`lg:col-span-2 p-6 rounded-2xl border ${
-            theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-semibold">User Activity Breakdown</h2>
-            <div className="flex items-center gap-2 text-sm text-[#1DB954]">
-              <TrendingUp className="w-4 h-4" />
-              <span>Strong momentum</span>
+            <div className={`p-6 rounded-2xl border ${
+              theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+            }`}>
+              <div className="flex items-center justify-between mb-4">
+                <div className="p-3 rounded-xl bg-[#1DB954]/15">
+                  <CheckCircle2 className="w-6 h-6 text-[#1DB954]" />
+                </div>
+                <span className={`text-sm ${headerTone}`}>Active</span>
+              </div>
+              <p className="text-3xl font-bold">{summary.active.toLocaleString()}</p>
+              <p className={headerTone}>Accounts</p>
+            </div>
+            <div className={`p-6 rounded-2xl border ${
+              theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+            }`}>
+              <div className="flex items-center justify-between mb-4">
+                <div className="p-3 rounded-xl bg-red-500/15">
+                  <ShieldAlert className="w-6 h-6 text-red-400" />
+                </div>
+                <span className={`text-sm ${headerTone}`}>Admins</span>
+              </div>
+              <p className="text-3xl font-bold">{summary.admins.toLocaleString()}</p>
+              <p className={headerTone}>Privileged Users</p>
             </div>
           </div>
-          <div className="space-y-4">
-            {activityBreakdown.map((item) => (
-              <div
-                key={item.label}
-                className={`flex items-center justify-between p-4 rounded-xl ${
-                  theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'
+
+          <div className={`p-6 rounded-2xl border ${
+            theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+          }`}>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex-1">
+            <div className="relative">
+              <Search className={`absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 ${
+                theme === 'dark' ? 'text-gray-500' : 'text-gray-400'
+              }`} />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (page !== 1) setPage(1);
+                    else load({ page: 1 });
+                  }
+                }}
+                placeholder="Search by email..."
+                className={`w-full pl-10 pr-4 py-2.5 rounded-xl border outline-none transition-all ${
+                  theme === 'dark'
+                    ? 'bg-[#0a0a0a] border-gray-800 text-white placeholder-gray-600 focus:border-[#1DB954]'
+                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-500 focus:border-[#1DB954]'
                 }`}
-              >
-                <div>
-                  <p className="font-medium">{item.label}</p>
-                  <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>{item.value}</p>
-                </div>
-                <div className="flex items-center gap-2 text-sm">
-                  {item.change.startsWith('-') ? (
-                    <TrendingDown className="w-4 h-4 text-amber-400" />
-                  ) : (
-                    <TrendingUp className="w-4 h-4 text-[#1DB954]" />
-                  )}
-                  <span className={item.change.startsWith('-') ? 'text-amber-400' : 'text-[#1DB954]'}>
-                    {item.change}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole | 'all')}
+              className={`px-4 py-2.5 rounded-xl border outline-none ${
+                theme === 'dark'
+                  ? 'bg-[#0a0a0a] border-gray-800 text-gray-200'
+                  : 'bg-gray-50 border-gray-200 text-gray-900'
+              }`}
+            >
+              <option value="all">All roles</option>
+              <option value="user">User</option>
+              <option value="manager">Manager</option>
+              <option value="admin">Admin</option>
+            </select>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as UserStatus | 'all')}
+              className={`px-4 py-2.5 rounded-xl border outline-none ${
+                theme === 'dark'
+                  ? 'bg-[#0a0a0a] border-gray-800 text-gray-200'
+                  : 'bg-gray-50 border-gray-200 text-gray-900'
+              }`}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="blocked">Blocked</option>
+              <option value="deleted">Deleted</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                // Ensure we actually fetch page 1 with the new filters.
+                if (page !== 1) setPage(1);
+                else load({ page: 1 });
+              }}
+              className="px-4 py-2.5 rounded-xl bg-[#1DB954] hover:bg-[#1ed760] text-white font-medium transition-all"
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-6">
+          {loading && <p className={headerTone}>Loading...</p>}
+          {error && <p className="text-red-500">{error}</p>}
+
+          {!loading && !error && (
+            <>
+              <div className={`overflow-x-auto rounded-xl border ${theme === 'dark' ? 'border-gray-800' : 'border-gray-200'}`}>
+                <table className="min-w-full text-sm">
+                  <thead className={theme === 'dark' ? 'bg-[#0f0f0f]' : 'bg-gray-50'}>
+                    <tr>
+                      <th className="text-left px-4 py-3 font-semibold">Email</th>
+                      <th className="text-left px-4 py-3 font-semibold">Role</th>
+                      <th className="text-left px-4 py-3 font-semibold">Status</th>
+                      <th className="text-left px-4 py-3 font-semibold">Last Login</th>
+                      <th className="text-left px-4 py-3 font-semibold">Created</th>
+                      <th className="text-right px-4 py-3 font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((user) => (
+                      <tr key={user.id} className={theme === 'dark' ? 'border-t border-gray-800' : 'border-t border-gray-200'}>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <Shield className="w-4 h-4 text-gray-500" />
+                            <span className="font-medium">{user.email}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <RoleBadge role={user.role} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={user.status} />
+                        </td>
+                        <td className="px-4 py-3 text-gray-500">{formatDateTime(user.last_login_at)}</td>
+                        <td className="px-4 py-3 text-gray-500">{formatDateTime(user.created_at)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-2">
+                            <select
+                              value={user.role}
+                              onChange={async (e) => {
+                                const nextRole = e.target.value as UserRole;
+                                try {
+                                  await updateAdminUserRole(user.id, nextRole);
+                                  await load();
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Failed to update role');
+                                }
+                              }}
+                              className={`px-3 py-2 rounded-lg border outline-none ${
+                                theme === 'dark'
+                                  ? 'bg-[#0a0a0a] border-gray-800 text-gray-200'
+                                  : 'bg-white border-gray-200 text-gray-900'
+                              }`}
+                              title="Change role"
+                            >
+                              <option value="user">User</option>
+                              <option value="manager">Manager</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                            {user.status === 'active' ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await deactivateAdminUser(user.id);
+                                    await load();
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Failed to deactivate');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-500/30 text-amber-400 hover:bg-amber-500/10 transition-all"
+                                title="Deactivate user"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                Deactivate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await activateAdminUser(user.id);
+                                    await load();
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : 'Failed to activate');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#1DB954]/30 text-[#1DB954] hover:bg-[#1DB954]/10 transition-all"
+                                title="Activate user"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                Activate
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {rows.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className={`px-4 py-8 text-center ${headerTone}`}>
+                          No users found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className={headerTone}>
+                  Total: <span className="font-semibold">{totalCount.toLocaleString()}</span>
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={!canPrev}
+                    className={`px-4 py-2 rounded-lg border transition-all ${
+                      !canPrev
+                        ? theme === 'dark'
+                          ? 'border-gray-800 text-gray-600'
+                          : 'border-gray-200 text-gray-400'
+                        : theme === 'dark'
+                        ? 'border-gray-800 hover:bg-gray-800 text-gray-200'
+                        : 'border-gray-200 hover:bg-gray-50 text-gray-900'
+                    }`}
+                  >
+                    Prev
+                  </button>
+                  <span className={headerTone}>
+                    Page <span className="font-semibold">{page}</span> / {totalPages}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => p + 1)}
+                    disabled={!canNext}
+                    className={`px-4 py-2 rounded-lg border transition-all ${
+                      !canNext
+                        ? theme === 'dark'
+                          ? 'border-gray-800 text-gray-600'
+                          : 'border-gray-200 text-gray-400'
+                        : theme === 'dark'
+                        ? 'border-gray-800 hover:bg-gray-800 text-gray-200'
+                        : 'border-gray-200 hover:bg-gray-50 text-gray-900'
+                    }`}
+                  >
+                    Next
+                  </button>
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
 
-        <div
-          className={`p-6 rounded-2xl border ${
-            theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-          }`}
-        >
-          <h2 className="text-xl font-semibold mb-6">Region & Platform Split</h2>
-          <div className="space-y-4">
-            {platformSplit.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.label} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100'}`}>
-                      <Icon className="w-4 h-4 text-[#1DB954]" />
+              <p className={`mt-4 text-xs ${headerTone}`}>
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+        </>
+      )}
+
+      {activeTab === 'insights' && (
+        <div className="pt-2">
+        {insightsLoading && (
+          <div className={`p-6 rounded-2xl border ${theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'}`}>
+            Loading insights...
+          </div>
+        )}
+        {insightsError && (
+          <div className={`p-6 rounded-2xl border text-red-500 ${theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'}`}>
+            {insightsError}
+          </div>
+        )}
+
+        {!insightsLoading && !insightsError && insights && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {[
+                { label: 'Total Users', value: insights.totalUsers, icon: UsersIcon, color: '#3B82F6', suffix: '' },
+                { label: 'Active Users (30d)', value: insights.activeUsers30d, icon: CheckCircle2, color: '#1DB954', suffix: '' },
+                { label: 'Premium Users', value: insights.premiumUsers, icon: Crown, color: '#F59E0B', suffix: '' },
+                { label: 'Conversion Rate', value: insights.conversionRatePct, icon: TrendingUp, color: '#8B5CF6', suffix: '%' },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.label}
+                    className={`p-6 rounded-2xl border transition-all hover:scale-105 relative overflow-hidden ${
+                      theme === 'dark'
+                        ? 'bg-[#1a1a1a] border-gray-800 hover:border-gray-700'
+                        : 'bg-white border-gray-200 hover:border-gray-300 shadow-sm'
+                    }`}
+                  >
+                    <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full blur-2xl opacity-30" style={{ backgroundColor: card.color }} />
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="p-3 rounded-xl" style={{ backgroundColor: `${card.color}20` }}>
+                        <Icon className="w-6 h-6" style={{ color: card.color }} />
+                      </div>
+                      <span className={`text-sm ${headerTone}`}>Live</span>
                     </div>
-                    <span className="text-sm font-medium">{item.label}</span>
+                    <h3 className={`text-3xl font-bold mb-1 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
+                      {typeof card.value === 'number' ? card.value.toLocaleString() : card.value}
+                      {card.suffix}
+                    </h3>
+                    <p className={headerTone}>{card.label}</p>
                   </div>
-                  <span className="text-sm font-semibold">{item.value}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className={`mt-6 p-4 rounded-xl ${theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'}`}>
-            <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>Top Region</p>
-            <p className="text-2xl font-bold">North America</p>
-            <p className={`text-sm ${theme === 'dark' ? 'text-gray-500' : 'text-gray-600'}`}>
-              41% of premium upgrades
-            </p>
-          </div>
-        </div>
-      </div>
+                );
+              })}
+            </div>
 
-      {/* Premium Performance Insights */}
-      <div
-        className={`p-6 rounded-2xl border ${
-          theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
-        }`}
-      >
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-semibold">Premium Performance Insights</h2>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-[#1DB954] font-medium">Executive summary</span>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {premiumInsights.map((insight) => {
-            const Icon = insight.icon;
-            return (
-              <div
-                key={insight.title}
-                className={`p-4 rounded-xl border ${
-                  theme === 'dark' ? 'border-gray-800 bg-gray-800/40' : 'border-gray-200 bg-gray-50'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-[#1DB954]/15">
-                    <Icon className="w-4 h-4 text-[#1DB954]" />
-                  </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className={`lg:col-span-2 p-6 rounded-2xl border ${
+                theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+              }`}>
+                <div className="flex items-end justify-between mb-4">
                   <div>
-                    <p className="font-semibold mb-1">{insight.title}</p>
-                    <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-                      {insight.detail}
-                    </p>
+                    <h3 className="text-xl font-semibold">Daily Active Users (30d)</h3>
+                    <p className={`text-sm ${headerTone}`}>Distinct listeners per day (from play events)</p>
+                  </div>
+                  <div className={`text-sm ${headerTone}`}>Avg completion: {insights.avgCompletionPct.toFixed(1)}%</div>
+                </div>
+                <ResponsiveContainer width="100%" height={260}>
+                  <AreaChart data={insights.dailyActiveUsers}>
+                    <defs>
+                      <linearGradient id="dauFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#1DB954" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#1DB954" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#333' : '#e5e7eb'} />
+                    <XAxis dataKey="date" stroke={theme === 'dark' ? '#666' : '#999'} style={{ fontSize: '12px' }} />
+                    <YAxis stroke={theme === 'dark' ? '#666' : '#999'} style={{ fontSize: '12px' }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: theme === 'dark' ? '#1a1a1a' : '#fff',
+                        border: `1px solid ${theme === 'dark' ? '#333' : '#e5e7eb'}`,
+                        borderRadius: '8px',
+                        color: theme === 'dark' ? '#fff' : '#000',
+                      }}
+                    />
+                    <Area type="monotone" dataKey="active_users" stroke="#1DB954" strokeWidth={2} fillOpacity={1} fill="url(#dauFill)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className={`p-6 rounded-2xl border ${
+                theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+              }`}>
+                <h3 className="text-xl font-semibold mb-1">Conversion Funnel</h3>
+                <p className={`text-sm ${headerTone} mb-6`}>Free â†’ Trial â†’ Premium</p>
+                {([
+                  { label: 'Free Users', value: insights.funnel.free, percent: 100 },
+                  {
+                    label: 'Trial Users',
+                    value: insights.funnel.trial,
+                    percent: insights.funnel.free === 0 ? 0 : Math.round((insights.funnel.trial / insights.funnel.free) * 100),
+                  },
+                  {
+                    label: 'Premium Users',
+                    value: insights.funnel.premium,
+                    percent: insights.funnel.free === 0 ? 0 : Math.round((insights.funnel.premium / insights.funnel.free) * 1000) / 10,
+                  },
+                ] as const).map((stage, idx) => (
+                  <div key={stage.label} className="mb-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium">{stage.label}</span>
+                      <span className={`text-sm ${headerTone}`}>
+                        {stage.value.toLocaleString()} Â· {stage.percent}%
+                      </span>
+                    </div>
+                    <div className={`h-3 rounded-full ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-100'} overflow-hidden`}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(stage.percent, 100)}%`,
+                          background: `linear-gradient(90deg, #1DB954, ${idx === 0 ? '#1DB954' : '#3B82F6'})`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+                <div className={`mt-6 p-4 rounded-xl ${theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'}`}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className={headerTone}>Free â†’ Trial</span>
+                    <span className="text-[#1DB954] font-medium">{insights.rates.freeToTrialPct.toFixed(1)}%</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm mt-2">
+                    <span className={headerTone}>Trial â†’ Premium</span>
+                    <span className={theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}>
+                      {insights.rates.trialToPremiumPct.toFixed(1)}%
+                    </span>
                   </div>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </div>
+
+            <div className={`p-6 rounded-2xl border ${
+              theme === 'dark' ? 'bg-[#1a1a1a] border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+            }`}>
+              <div className="flex items-end justify-between mb-4">
+                <div>
+                  <h3 className="text-xl font-semibold">Estimated Revenue</h3>
+                  <p className={`text-sm ${headerTone}`}>
+                    Subscription price: ${insights.revenue.subscriptionPrice.toFixed(2)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className={`text-sm ${headerTone}`}>Total (last 180d)</p>
+                  <p className="text-2xl font-bold">${insights.revenue.totalEstimatedRevenue.toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {insights.revenue.monthly.slice(-8).map((row) => (
+                  <div
+                    key={row.month}
+                    className={`p-4 rounded-xl ${theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'}`}
+                  >
+                    <p className={`text-xs ${headerTone}`}>{row.month}</p>
+                    <p className="text-lg font-bold">${row.estimated_revenue.toLocaleString()}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+      )}
     </div>
   );
 }
