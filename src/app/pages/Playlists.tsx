@@ -17,6 +17,7 @@ interface CreatePlaylistForm {
   title: string;
   description: string;
   visibility: PlaylistVisibility;
+  isActive: boolean;
   coverImageFile: File | null;
 }
 
@@ -24,6 +25,7 @@ const initialForm: CreatePlaylistForm = {
   title: '',
   description: '',
   visibility: 'public',
+  isActive: true,
   coverImageFile: null,
 };
 
@@ -109,6 +111,7 @@ export function Playlists() {
         title,
         description,
         visibility: form.visibility,
+        is_active: form.isActive,
         cover_image_file: form.coverImageFile,
       });
       setPlaylists((prev) => [created, ...prev]);
@@ -325,6 +328,40 @@ export function Playlists() {
                   <option value="hidden">Private</option>
                   <option value="premium">Premium Only</option>
                 </select>
+              </div>
+
+              <div>
+                <label className={`block mb-2 font-medium ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
+                  Status
+                </label>
+                <div className={`inline-flex rounded-xl p-1 ${theme === 'dark' ? 'bg-[#0a0a0a]' : 'bg-gray-100'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, isActive: true }))}
+                    className={`px-4 py-2 rounded-lg text-sm transition-all ${
+                      form.isActive
+                        ? 'bg-[#1DB954] text-white'
+                        : theme === 'dark'
+                        ? 'text-gray-300'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, isActive: false }))}
+                    className={`px-4 py-2 rounded-lg text-sm transition-all ${
+                      !form.isActive
+                        ? 'bg-[#1DB954] text-white'
+                        : theme === 'dark'
+                        ? 'text-gray-300'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    Inactive
+                  </button>
+                </div>
               </div>
 
               <div className="flex gap-3 pt-4">

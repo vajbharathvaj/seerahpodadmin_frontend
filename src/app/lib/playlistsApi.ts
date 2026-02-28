@@ -87,6 +87,7 @@ export async function updatePlaylist(
     title: string;
     description: string;
     visibility: PlaylistVisibility;
+    is_active: boolean;
     cover_image_file?: File;
   },
 ): Promise<PlaylistItem> {
@@ -94,6 +95,7 @@ export async function updatePlaylist(
   formData.append('title', payload.title);
   formData.append('visibility', payload.visibility);
   formData.append('description', payload.description);
+  formData.append('is_active', String(payload.is_active));
   if (payload.cover_image_file) {
     formData.append('cover_image_file', payload.cover_image_file);
   }
@@ -109,12 +111,14 @@ export async function createPlaylist(payload: {
   title: string;
   description: string;
   visibility: PlaylistVisibility;
+  is_active: boolean;
   cover_image_file: File;
 }): Promise<PlaylistItem> {
   const formData = new FormData();
   formData.append('title', payload.title);
   formData.append('visibility', payload.visibility);
   formData.append('description', payload.description);
+  formData.append('is_active', String(payload.is_active));
   formData.append('cover_image_file', payload.cover_image_file);
 
   const response = await requestJson<{ ok: boolean; playlist: PlaylistItem }>('/api/v1/admin/playlists/', {

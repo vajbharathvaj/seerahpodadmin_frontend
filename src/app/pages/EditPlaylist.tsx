@@ -19,6 +19,7 @@ interface PlaylistFormState {
   title: string;
   description: string;
   visibility: VisibilityMode;
+  isActive: boolean;
   coverImageFile: File | null;
   coverImageUrl: string | null;
 }
@@ -32,6 +33,7 @@ const EMPTY_FORM: PlaylistFormState = {
   title: '',
   description: '',
   visibility: 'public',
+  isActive: true,
   coverImageFile: null,
   coverImageUrl: null,
 };
@@ -134,6 +136,7 @@ export function EditPlaylist() {
           title: playlist.title ?? '',
           description: playlist.description ?? '',
           visibility: normalizedVisibility,
+          isActive: playlist.is_active ?? true,
           coverImageFile: null,
           coverImageUrl: playlist.cover_image_url ?? null,
         };
@@ -208,6 +211,7 @@ export function EditPlaylist() {
         title: form.title.trim(),
         description: form.description.trim(),
         visibility: form.visibility as PlaylistVisibility,
+        is_active: form.isActive,
         cover_image_file: form.coverImageFile ?? undefined,
       });
       await savePlaylistTracks(id, selectedTrackIds);
@@ -240,11 +244,12 @@ export function EditPlaylist() {
     const sameTitle = form.title === initialState.form.title;
     const sameDescription = form.description === initialState.form.description;
     const sameVisibility = form.visibility === initialState.form.visibility;
+    const sameActive = form.isActive === initialState.form.isActive;
     const sameCover = form.coverImageFile === null;
     const sameTracks =
       selectedTrackIds.length === initialState.selectedTrackIds.length &&
       selectedTrackIds.every((trackId, index) => trackId === initialState.selectedTrackIds[index]);
-    return !(sameTitle && sameDescription && sameVisibility && sameCover && sameTracks);
+    return !(sameTitle && sameDescription && sameVisibility && sameActive && sameCover && sameTracks);
   }, [form, initialState, selectedTrackIds]);
 
   if (isLoading) {
@@ -386,6 +391,38 @@ export function EditPlaylist() {
                       Clear
                     </button>
                   )}
+                </div>
+              </div>
+
+              <div>
+                <p className={`mb-2 font-medium ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>Status</p>
+                <div className={`inline-flex rounded-xl p-1 ${theme === 'dark' ? 'bg-[#0a0a0a]' : 'bg-gray-100'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, isActive: true }))}
+                    className={`px-4 py-2 rounded-lg text-sm transition-all ${
+                      form.isActive
+                        ? 'bg-[#1DB954] text-white'
+                        : theme === 'dark'
+                        ? 'text-gray-300'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, isActive: false }))}
+                    className={`px-4 py-2 rounded-lg text-sm transition-all ${
+                      !form.isActive
+                        ? 'bg-[#1DB954] text-white'
+                        : theme === 'dark'
+                        ? 'text-gray-300'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    Inactive
+                  </button>
                 </div>
               </div>
             </div>
