@@ -13,6 +13,7 @@ type SettingsState = {
   pushNotifications: boolean;
   requireEmailVerification: boolean;
   allowGuestAccess: boolean;
+  displayAdvertisement: boolean;
 };
 
 const DEFAULT_SETTINGS: SettingsState = {
@@ -23,6 +24,7 @@ const DEFAULT_SETTINGS: SettingsState = {
   pushNotifications: true,
   requireEmailVerification: true,
   allowGuestAccess: false,
+  displayAdvertisement: false,
 };
 
 export function Settings() {
@@ -52,6 +54,7 @@ export function Settings() {
           pushNotifications: payload.enable_push_notifications,
           requireEmailVerification: payload.require_email_verification,
           allowGuestAccess: payload.allow_guest_access,
+          displayAdvertisement: payload.display_advertisement,
         });
       } catch (err) {
         if (mounted) {
@@ -83,6 +86,7 @@ export function Settings() {
         enable_push_notifications: settings.pushNotifications,
         require_email_verification: settings.requireEmailVerification,
         allow_guest_access: settings.allowGuestAccess,
+        display_advertisement: settings.displayAdvertisement,
       });
 
       setSettings({
@@ -93,6 +97,7 @@ export function Settings() {
         pushNotifications: payload.enable_push_notifications,
         requireEmailVerification: payload.require_email_verification,
         allowGuestAccess: payload.allow_guest_access,
+        displayAdvertisement: payload.display_advertisement,
       });
       setSaveMessage('Settings saved.');
     } catch (err) {
@@ -202,6 +207,21 @@ export function Settings() {
                     disabled={isLoading || isSaving}
                     onCheckedChange={(checked) => setSettings({ ...settings, maintenanceMode: checked })}
                     className={`w-11 h-6 rounded-full relative transition-colors ${settings.maintenanceMode ? 'bg-[#1DB954]' : theme === 'dark' ? 'bg-gray-700' : 'bg-gray-300'}`}
+                  >
+                    <Switch.Thumb className="block w-5 h-5 bg-white rounded-full transition-transform translate-x-0.5 data-[state=checked]:translate-x-[22px]" />
+                  </Switch.Root>
+                </div>
+
+                <div className={`flex items-center justify-between p-4 rounded-xl ${theme === 'dark' ? 'bg-gray-800/50' : 'bg-gray-50'}`}>
+                  <div>
+                    <p className="font-medium">Display Advertisement</p>
+                    <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>Show an ad banner on each song card in the mobile app</p>
+                  </div>
+                  <Switch.Root
+                    checked={settings.displayAdvertisement}
+                    disabled={isLoading || isSaving}
+                    onCheckedChange={(checked) => setSettings({ ...settings, displayAdvertisement: checked })}
+                    className={`w-11 h-6 rounded-full relative transition-colors ${settings.displayAdvertisement ? 'bg-[#1DB954]' : theme === 'dark' ? 'bg-gray-700' : 'bg-gray-300'}`}
                   >
                     <Switch.Thumb className="block w-5 h-5 bg-white rounded-full transition-transform translate-x-0.5 data-[state=checked]:translate-x-[22px]" />
                   </Switch.Root>

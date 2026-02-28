@@ -7,6 +7,7 @@ export interface PlatformSettingsPayload {
   allow_public_signup: boolean;
   require_email_verification: boolean;
   allow_guest_access: boolean;
+  display_advertisement: boolean;
   enable_email_notifications: boolean;
   enable_push_notifications: boolean;
   updated_at: string;
